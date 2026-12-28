@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>LM Shop Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#140b1f;color:#f6eee3;font-family:sans-serif;padding:16px;max-width:600px;margin:auto}
+h1{color:#ecc45e;font-size:22px}
+input,textarea,select,button{width:100%;padding:13px;margin:6px 0;border-radius:12px;border:1px solid #3d2b55;background:#1f1433;color:#f6eee3;font-size:16px}
+button{background:#ecc45e;color:#221400;font-weight:bold;border:0}
+button.alt{background:#2c1d47;color:#f6eee3}
+button.del{background:#b3304a;color:#fff}
+.card{background:#1f1433;border-radius:14px;padding:10px;margin:10px 0}
+.card img,#preview{width:90px;height:90px;object-fit:cover;border-radius:10px}
+.row{display:flex;gap:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>LM SHOP24 BD — অ্যাডমিন</h1>
+
+<form id="login">
+  <input id="email" type="email" placeholder="ইমেইল" required>
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড" required>
+  <button>লগইন</button>
+</form>
+
+<div id="app" hidden>
+  <form id="form">
+    <h3 id="title">নতুন পণ্য</h3>
+    <input id="name" placeholder="পণ্যের নাম" required>
+    <textarea id="description" rows="4" placeholder="বর্ণনা"></textarea>
+    <div class="row">
+      <input id="price" type="number" min="0" placeholder="দাম" required>
+      <input id="oldPrice" type="number" min="0" placeholder="আগের দাম">
+    </div>
+    <input id="sizes" placeholder="সাইজ (যেমন: M, L, XL)">
+    <select id="category">
+      <option>শাড়ি</option><option>থ্রি-পিস</option><option>বোরকা ও হিজাব</option>
+      <option>পাঞ্জাবি ও পুরুষের পোশাক</option><option>বাচ্চাদের পোশাক</option>
+      <option>জুতা ও ব্যাগ</option><option>জুয়েলারি ও অ্যাক্সেসরিজ</option>
+      <option>কসমেটিকস</option><option>ইলেকট্রনিকস</option><option>ঘরের পণ্য</option>
+    </select>
+    <input id="badge" placeholder="ব্যাজ (যেমন: New offer)">
+    <input id="image" type="url" placeholder="ছবির লিংক (https://...)" required>
+    <img id="preview" hidden alt="">
+    <button id="save">সেভ করুন</button>
+    <button type="button" class="alt" id="cancel" hidden>বাতিল</button>
+  </form>
+  <h3>সব পণ্য (<span id="count">0</span>)</h3>
+  <input id="search" placeholder="পণ্য খুঁজুন...">
+  <div id="list"></div>
+  <button class="alt" id="logout">লগআউট</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDpeBE-vIhh_fGuCUsCnlqM-D0Ui4hivAQ",
+  authDomain: "lm-shop24bd.firebaseapp.com",
+  projectId: "lm-shop24bd",
+  storageBucket: "lm-shop24bd.firebasestorage.app",
+  messagingSenderId: "751227583512",
+  appId: "1:751227583512:web:b79e944594f691a59a576d"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const fields = ["name","description","price","oldPrice","sizes","category","badge","image"];
+let products = [], editId = null, stop = null;
+const fail = e => alert("সমস্যা হয়েছে: " + (e.code || e.message));
+
+$("login").onsubmit = e => {
+  e.preventDefault();
+  signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(fail);
+};
+$("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, user => {
+  $("login").hidden = !!user;
+  $("app").hidden = !user;
+  if (stop) { stop(); stop = null; }
+  if (user) stop = onSnapshot(collection(db, "products"), snap => {
+    products = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+    render();
+  }, fail);
+});
+
+function reset() {
+  editId = null;
+  $("form").reset();
+  $("preview").hidden = true;
+  $("cancel").hidden = true;
+  $("title").textContent = "নতুন পণ্য";
+}
+$("cancel").onclick = reset;
+$("image").oninput = () => { $("preview").src = $("image").value; $("preview").hidden = !$("image").value; };
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const data = {};
+  fields.forEach(f => data[f] = $(f).value.trim());
+  data.price = Number(data.price);
+  data.oldPrice = Number(data.oldPrice) || 0;
+  $("save").disabled = true;
+  try {
+    if (editId) await updateDoc(doc(db, "products", editId), data);
+    else await addDoc(collection(db, "products"), { ...data, createdAt: serverTimestamp() });
+    reset();
+    alert("সেভ হয়েছে ✅");
+  } catch (err) { fail(err); }
+  $("save").disabled = false;
+};
+
+function el(tag, props = {}) { return Object.assign(document.createElement(tag), props); }
+
+function render() {
+  const q = $("search").value.toLowerCase();
+  $("count").textContent = products.length;
+  $("list").replaceChildren(...products.filter(p => (p.name || "").toLowerCase().includes(q)).map(p => {
+    const card = el("div", { className: "card" });
+    const row = el("div", { className: "row" });
+    row.append(
+      el("button", { className: "alt", textContent: "এডিট", onclick: () => {
+        editId = p.id;
+        fields.forEach(f => $(f).value = p[f] || "");
+        $("image").oninput();
+        $("title").textContent = "পণ্য এডিট";
+        $("cancel").hidden = false;
+        scrollTo(0, 0);
+      }}),
+      el("button", { className: "del", textContent: "ডিলিট", onclick: () => {
+        if (confirm(p.name + " — মুছে ফেলবেন?")) deleteDoc(doc(db, "products", p.id)).catch(fail);
+      }})
+    );
+    card.append(el("img", { src: p.image || "", alt: "" }), el("div", { textContent: p.name + " — ৳" + p.price }), row);
+    return card;
+  }));
+}
+$("search").oninput = render;
+</script>
+</body>
+</html>
