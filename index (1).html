@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#120a1c">
+<title>LM Shop Admin</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:600px;background:#120a1c;color:#f8f1e4;font-family:system-ui,sans-serif;padding:16px 14px 100px}
+h1{font-size:22px;background:linear-gradient(90deg,#e8c25a,#ff5fa2);-webkit-background-clip:text;background-clip:text;color:transparent}
+input,textarea,select,button{width:100%;padding:13px;margin:6px 0;border-radius:14px;border:1px solid #37254f;background:#1e1331;color:#f8f1e4;font:inherit}
+button{background:linear-gradient(90deg,#e8c25a,#f4d98a);color:#2b1a05;font-weight:700;border:0}
+button.alt{background:#37254f;color:#f8f1e4}
+button.del{background:#b3304a;color:#fff}
+label{display:block;color:#b9a9cf;font-size:14px}
+label.chk{display:flex;gap:10px;align-items:center}
+label.chk input{width:auto}
+.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div,.card{background:#1e1331;border:1px solid #37254f;border-radius:16px;padding:12px}
+.stats b{display:block;font-size:26px;color:#e8c25a}
+.stats span{font-size:12px;color:#b9a9cf}
+.card{margin:10px 0}
+.card .top{display:flex;gap:12px}
+.thumb{width:72px;height:72px;object-fit:cover;border-radius:12px;flex:none;background:#37254f}
+#prev{display:flex;gap:8px;flex-wrap:wrap}
+#prev button{width:72px;height:72px;padding:0;background:none;position:relative}
+#prev button::after{content:"✕";position:absolute;top:0;right:0;background:#ff5fa2;color:#fff;border-radius:50%;width:20px;height:20px;font-size:12px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;max-width:600px;margin:auto;background:#1e1331;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<h1>LM SHOP24 BD — অ্যাডমিন</h1>
+
+<form id="login">
+  <input id="email" type="email" placeholder="ইমেইল" required>
+  <input id="pass" type="password" placeholder="পাসওয়ার্ড" required>
+  <button>লগইন</button>
+  <button type="button" class="alt" id="forgot">পাসওয়ার্ড ভুলে গেছি</button>
+</form>
+
+<main id="app" hidden>
+  <section id="home">
+    <div class="stats">
+      <div><b id="total">0</b><span>মোট পণ্য</span></div>
+      <div><b id="outc">0</b><span>স্টক শেষ</span></div>
+      <div><b id="catc">0</b><span>ক্যাটাগরি</span></div>
+    </div>
+    <input id="search" placeholder="পণ্য খুঁজুন...">
+    <div id="list"></div>
+  </section>
+
+  <form id="form" hidden>
+    <h3 id="title">নতুন পণ্য</h3>
+    <label>পণ্যের নাম<input id="name" required></label>
+    <label>ক্যাটাগরি<input id="cat" list="catlist" required></label><datalist id="catlist"></datalist>
+    <div class="row">
+      <label>দাম<input id="price" inputmode="numeric"></label>
+      <label>আগের দাম<input id="old" inputmode="numeric"></label>
+    </div>
+    <label>সাইজ (কমা দিয়ে)<input id="sizes"></label>
+    <label>ট্যাগ (যেমন: New offer)<input id="tag"></label>
+    <label>বিবরণ<textarea id="desc" rows="4"></textarea></label>
+    <label>ছবি (সর্বোচ্চ ৪টি)<input id="img" type="file" accept="image/*" multiple></label>
+    <div id="prev"></div>
+    <label class="chk"><input id="out" type="checkbox"> স্টক শেষ</label>
+    <button id="save">সেভ করুন</button>
+    <button type="button" class="alt" id="cancel">বাতিল</button>
+  </form>
+
+  <form id="set" hidden>
+    <h3>দোকানের সেটিং</h3>
+    <label>দোকানের নাম<input id="shopName"></label>
+    <label>প্রধান শিরোনাম<input id="heroTitle"></label>
+    <label>শিরোনামের নিচের লেখা<textarea id="heroText" rows="2"></textarea></label>
+    <label>WhatsApp নম্বর<input id="whatsapp" inputmode="tel" placeholder="01XXXXXXXXX"></label>
+    <label class="chk"><input id="offerOn" type="checkbox" checked> অফার কাউন্টডাউন দেখান</label>
+    <label>অফারের লেখা<input id="offerText"></label>
+    <label>অফার শেষের সময়<input id="offerEnd" type="datetime-local"></label>
+    <label>নতুন ক্যাটাগরি (কমা দিয়ে)<input id="cats"></label>
+    <button id="ssave" disabled>সেটিং সেভ করুন</button>
+    <button type="button" class="alt" id="logout">লগআউট</button>
+  </form>
+
+  <nav>
+    <button class="alt" data-tab="home">🏠 পণ্য</button>
+    <button data-tab="form">➕ যোগ</button>
+    <button class="alt" data-tab="set">⚙️ সেটিং</button>
+  </nav>
+</main>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getFirestore, collection, doc, addDoc, setDoc, deleteDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyDpeBE-vIhh_fGuCUsCnlqM-D0Ui4hivAQ",
+  authDomain: "lm-shop24bd.firebaseapp.com",
+  projectId: "lm-shop24bd",
+  storageBucket: "lm-shop24bd.firebasestorage.app",
+  messagingSenderId: "751227583512",
+  appId: "1:751227583512:web:b79e944594f691a59a576d"
+});
+const auth = getAuth(app), db = getFirestore(app);
+const col = collection(db, "products"), settingsDoc = doc(db, "site", "settings");
+const $ = id => document.getElementById(id);
+const BASE = ["শাড়ি","থ্রি-পিস","বোরকা ও হিজাব","পাঞ্জাবি ও পুরুষের পোশাক","বাচ্চাদের পোশাক","জুতা ও ব্যাগ","জুয়েলারি ও অ্যাক্সেসরিজ","কসমেটিকস ও বিউটি","ইলেকট্রনিকস ও গ্যাজেট","মোবাইল অ্যাক্সেসরিজ","ঘর ও রান্নাঘর","খেলনা ও গিফট","স্বাস্থ্য ও পার্সোনাল কেয়ার","অন্যান্য পণ্য"];
+const SET = ["shopName","heroTitle","heroText","whatsapp","offerText","offerEnd","cats"];
+let products = [], imgs = [], edit = null, stop = null, extra = "";
+const fail = e => alert("সমস্যা হয়েছে: " + (e.code || e.message));
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+
+function tab(name) {
+  ["home","form","set"].forEach(id => $(id).hidden = id !== name);
+  document.querySelectorAll("nav button").forEach(b => b.className = b.dataset.tab === name ? "" : "alt");
+  scrollTo(0, 0);
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { if (b.dataset.tab === "form") open(null); tab(b.dataset.tab); });
+
+$("login").onsubmit = e => {
+  e.preventDefault();
+  signInWithEmailAndPassword(auth, $("email").value.trim(), $("pass").value).catch(fail);
+};
+$("forgot").onclick = () => {
+  const email = $("email").value.trim();
+  if (!email) return alert("আগে ইমেইল লিখুন");
+  sendPasswordResetEmail(auth, email).then(() => alert("ইমেইল দেখুন (Spam ফোল্ডারও)")).catch(fail);
+};
+$("logout").onclick = () => signOut(auth);
+
+onAuthStateChanged(auth, async user => {
+  $("login").hidden = !!user;
+  $("app").hidden = !user;
+  if (stop) { stop(); stop = null; }
+  if (!user) return;
+  tab("home");
+  stop = onSnapshot(col, snap => {
+    products = snap.docs.map(d => ({ ...d.data(), id: d.id })).sort((a, b) => (b.t || 0) - (a.t || 0));
+    render();
+  }, fail);
+  try {
+    const s = (await getDoc(settingsDoc)).data() || {};
+    SET.forEach(k => $(k).value = s[k] || "");
+    $("offerOn").checked = s.offerOn !== false;
+    extra = s.cats || "";
+    $("ssave").disabled = false;
+    render();
+  } catch (e) { fail(e); }
+});
+
+function render() {
+  const cats = [...new Set([...BASE, ...extra.split(",").map(s => s.trim()), ...products.map(p => p.cat)])].filter(Boolean);
+  $("catlist").replaceChildren(...cats.map(c => el("option", { value: c })));
+  $("total").textContent = products.length;
+  $("outc").textContent = products.filter(p => p.out).length;
+  $("catc").textContent = new Set(products.map(p => p.cat).filter(Boolean)).size;
+  const q = $("search").value.trim().toLowerCase();
+  const shown = products.filter(p => [p.name, p.cat].join(" ").toLowerCase().includes(q));
+  $("list").replaceChildren(...shown.map(p => el("div", { className: "card" },
+    el("div", { className: "top" },
+      el("img", { className: "thumb", src: p.imgs?.[0] || "", alt: "" }),
+      el("div", {}, el("b", { textContent: p.name || "" }), el("div", { textContent: (p.price ? "৳ " + p.price : "দাম নেই") + " • " + (p.cat || "") + (p.out ? " • স্টক শেষ" : "") }))),
+    el("div", { className: "row" },
+      el("button", { className: "alt", textContent: "✏️ এডিট", onclick: () => { open(p); tab("form"); } }),
+      el("button", { className: "del", textContent: "🗑️ ডিলিট", onclick: () => { if (confirm(p.name + " — মুছে ফেলবেন?")) deleteDoc(doc(db, "products", p.id)).catch(fail); } })))));
+}
+$("search").oninput = render;
+
+function preview() {
+  $("prev").replaceChildren(...imgs.map((src, i) => el("button", { type: "button", onclick: () => { imgs.splice(i, 1); preview(); } }, el("img", { className: "thumb", src, alt: "" }))));
+}
+function open(p) {
+  edit = p;
+  $("form").reset();
+  $("title").textContent = p ? "পণ্য এডিট" : "নতুন পণ্য";
+  ["name","cat","price","old","tag","desc"].forEach(k => $(k).value = p?.[k] || "");
+  $("sizes").value = (p?.sizes || []).join(", ");
+  $("out").checked = !!p?.out;
+  imgs = [...(p?.imgs || [])];
+  preview();
+}
+$("cancel").onclick = () => tab("home");
+
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 700 / Math.max(bmp.width, bmp.height));
+  const c = el("canvas", { width: bmp.width * s, height: bmp.height * s });
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.65);
+}
+$("img").onchange = async e => {
+  $("save").disabled = true;
+  try { for (const f of [...e.target.files]) if (imgs.length < 4) imgs.push(await shrink(f)); }
+  catch (err) { fail(err); }
+  e.target.value = "";
+  $("save").disabled = false;
+  preview();
+};
+
+$("form").onsubmit = async e => {
+  e.preventDefault();
+  const v = k => $(k).value.trim();
+  const data = { name: v("name"), cat: v("cat"), price: v("price"), old: v("old"), tag: v("tag"), desc: v("desc"),
+    sizes: v("sizes").split(/[,،]/).map(s => s.trim()).filter(Boolean), imgs, out: $("out").checked, t: edit?.t || Date.now() };
+  $("save").disabled = true;
+  try {
+    if (edit) await setDoc(doc(db, "products", edit.id), data);
+    else await addDoc(col, data);
+    alert("সেভ হয়েছে ✅");
+    tab("home");
+  } catch (err) { fail(err); }
+  $("save").disabled = false;
+};
+
+$("set").onsubmit = async e => {
+  e.preventDefault();
+  const data = { offerOn: $("offerOn").checked };
+  SET.forEach(k => data[k] = $(k).value.trim());
+  try {
+    await setDoc(settingsDoc, data, { merge: true });
+    extra = data.cats;
+    render();
+    alert("সেটিং সেভ হয়েছে ✅");
+  } catch (err) { fail(err); }
+};
+</script>
+</body>
+</html>
